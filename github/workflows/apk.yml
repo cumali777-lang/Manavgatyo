@@ -1,0 +1,118 @@
+name: APK
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Proje dosyalarini olustur
+        run: |
+          mkdir -p app/src/main/java/com/manavgat/is
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.7.3' }
+          android {
+              namespace 'com.manavgat.is'
+              compileSdk 35
+              defaultConfig {
+                  applicationId 'com.manavgat.is'
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+              compileOptions { encoding 'UTF-8' }
+          }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application android:label="Manavgat İş" android:theme="@android:style/Theme.Material.Light">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+          cat > app/src/main/java/com/manavgat/is/MainActivity.java <<'EOF'
+          package com.manavgat.is;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.widget.Button;
+          import android.widget.EditText;
+          import android.widget.LinearLayout;
+          import android.widget.ScrollView;
+          import android.widget.Toast;
+
+          public class MainActivity extends Activity {
+              private EditText kutu;
+
+              @Override
+              protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  LinearLayout ekran = new LinearLayout(this);
+                  ekran.setOrientation(LinearLayout.VERTICAL);
+                  ekran.setPadding(40, 40, 40, 40);
+
+                  kutu = new EditText(this);
+                  kutu.setHint("Anahtar kelime (örnek: garson)");
+                  kutu.setSingleLine(true);
+                  ekran.addView(kutu);
+
+                  ekle(ekran, "Jooble", "https://tr.jooble.org/SearchResult?rgns=Manavgat&ukw=", "");
+                  String g = "https://www.google.com/search?q=";
+                  ekle(ekran, "Google (tüm siteler)", g, "Manavgat iş ilanı ");
+                  ekle(ekran, "İşin Olsun", g, "site:isinolsun.com Manavgat ");
+                  ekle(ekran, "Eleman.net", g, "site:eleman.net Manavgat ");
+                  ekle(ekran, "Kariyer.net", g, "site:kariyer.net Manavgat ");
+                  ekle(ekran, "İŞKUR", g, "site:iskur.gov.tr Manavgat iş ilanı ");
+
+                  ScrollView kaydir = new ScrollView(this);
+                  kaydir.addView(ekran);
+                  setContentView(kaydir);
+              }
+
+              private void ekle(LinearLayout ekran, String ad, final String adres, final String onEk) {
+                  Button d = new Button(this);
+                  d.setText(ad);
+                  d.setAllCaps(false);
+                  d.setOnClickListener(v -> {
+                      String sorgu = onEk + kutu.getText().toString().trim();
+                      try {
+                          startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(adres + Uri.encode(sorgu))));
+                      } catch (Exception e) {
+                          Toast.makeText(this, "Tarayıcı açılamadı", Toast.LENGTH_LONG).show();
+                      }
+                  });
+                  ekran.addView(d);
+              }
+          }
+          EOF
+      - name: APK derle
+        run: gradle :app:assembleDebug --no-daemon
+      - name: APK yayinla
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk manavgat-is.apk
+          gh release create "surum-${{ github.run_number }}" manavgat-is.apk --repo "$GITHUB_REPOSITORY" --title "Manavgat Is" --notes "APK"
+
